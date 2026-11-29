@@ -12,7 +12,7 @@ description: "配置写全了却同步不动、密码本权限不对、873 端�
 tags: ["Linux", "rsync", "inotify", "排错"]
 ---
 
-> 配套阅读：[rsync实时同步-复盘笔记-2026-10-22.md](rsync实时同步-复盘笔记-2026-10-22.md)（讲原理、架构、概念）
+> 配套的那篇复盘（讲原理、架构、概念）没上站，这篇只记踩坑过程，原理层面的东西我按需要补在行文里。
 > 这篇只记：**错在哪、报错原文、怎么发现、怎么修、下次怎么避免**。
 
 ---
@@ -29,7 +29,7 @@ tags: ["Linux", "rsync", "inotify", "排错"]
 服务端：node1 (192.168.88.128)
   rsyncd.service
   模块 [node1_rsync]  →  /export/data/node1_share
-  认证 backup_user / 123456
+  认证 backup_user / 密码已打码
 ```
 
 一句话：**WSL 的 `/export/data/logs/` 与 node1 的 `/export/data/node1_share/` 保持镜像（增、删都同步）。**
