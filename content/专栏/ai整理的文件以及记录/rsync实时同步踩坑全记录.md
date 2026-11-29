@@ -45,7 +45,7 @@ tags: ["Linux", "rsync", "inotify", "排错"]
 | 3 | `getaddrinfo: backup_user 873` | 客户端地址 | `TARGET` 漏了 `@node1`，把用户名当主机名 | `TARGET=backup_user@node1::node1_rsync` |
 | 4 | `password file must not be other-accessible` | 客户端认证 | 客户端密码文件 644 | `chmod 600` |
 | 5 | 改了还是不行 | 两台机器同名文件 | 把 chmod 打在 node1 上，客户端 rocky 的没改 | 分清客户端/服务端文件 |
-| 6 | `auth failed on module node1_rsync` (code 5) | 服务端认证 | 服务端密码本写成 `backup_user 123456`（空格）且 644 | `backup_user:123456` + 600 |
+| 6 | `auth failed on module node1_rsync` (code 5) | 服务端认证 | 服务端密码本写成 `backup_user ChangeMe_2026`（空格）且 644 | `backup_user:ChangeMe_2026` + 600 |
 | 7 | `unlink(...) failed: Permission denied (13)` / code 23 | 文件系统 | 模块目录 root:root，而 daemon 是 `uid = rsync` | `chown -R rsync:rsync 模块目录` |
 | 8 | （潜伏）`hosts allow=192.168.88.00/24` | 访问控制 | 网段写法不规范 | `192.168.88.0/24` |
 | 9 | 服务 active，但重启后没了 | 服务化 | 手动 `--no-detach` 野进程；客户端服务 disabled | 做成 systemd 单元 + enable |
@@ -216,15 +216,15 @@ chmod 600 /etc/rsyncd.passwd     # 客户端上的那个
 
 | 位置 | 文件 | 内容 | 权限 | 谁读它 |
 |---|---|---|---|---|
-| **服务端** node1 | `/etc/rsyncd.passwd` | `backup_user:123456`（用户名:密码） | 600 | rsyncd 进程 |
-| **客户端** WSL | `/etc/rsyncd.passwd` | `123456`（**只有密码**） | 600 | rsync 客户端（`--password-file`） |
+| **服务端** node1 | `/etc/rsyncd.passwd` | `backup_user:ChangeMe_2026`（用户名:密码） | 600 | rsyncd 进程 |
+| **客户端** WSL | `/etc/rsyncd.passwd` | `ChangeMe_2026`（**只有密码**） | 600 | rsync 客户端（`--password-file`） |
 
 把 chmod 打在了 node1 上（那个本来就是 600），客户端 rocky 上的还是 644 → 依旧报错。
 
 **修复**：在**客户端**上改；更推荐客户端换名，从名字上就区分开：
 
 ```bash
-echo '123456' > /etc/rsync.password && chmod 600 /etc/rsync.password
+echo 'ChangeMe_2026' > /etc/rsync.password && chmod 600 /etc/rsync.password
 # 脚本里同步改 --password-file=/etc/rsync.password
 ```
 
@@ -245,7 +245,7 @@ rsync error: error starting client-server protocol (code 5) at main.c(1839) [Rec
 
 ```
 /etc/rsyncd.passwd:
-backup_user 123456        # ❌ 空格分隔
+backup_user ChangeMe_2026        # ❌ 空格分隔
 ```
 
 **根因**：secrets 文件格式是 **`用户名:密码`**，冒号分隔；而且文件不能是 644（strict modes 会拒绝）。
@@ -253,7 +253,7 @@ backup_user 123456        # ❌ 空格分隔
 **修复**
 
 ```bash
-printf 'backup_user:123456\n' > /etc/rsyncd.passwd
+printf 'backup_user:ChangeMe_2026\n' > /etc/rsyncd.passwd
 chmod 600 /etc/rsyncd.passwd
 systemctl restart rsyncd
 ```
@@ -497,7 +497,7 @@ path = /export/data/node1_share  # 模块目录（属主 rsync:rsync）
 read only = no                   # 允许上传/删除
 write only = no
 auth users = backup_user         # 认证用户
-secrets file = /etc/rsyncd.passwd  # 服务端密码本：backup_user:123456，600
+secrets file = /etc/rsyncd.passwd  # 服务端密码本：backup_user:ChangeMe_2026，600
 hosts allow = 192.168.88.0/24    # 只允许这个网段（客户端 NAT 后来源 192.168.88.1）
 hosts deny = *
 ```
@@ -541,7 +541,7 @@ hosts deny = *
 # 服务端 node1
 mkdir -p /export/data/node1_share
 chown -R rsync:rsync /export/data/node1_share            # ① 目录属主
-printf 'backup_user:123456\n' > /etc/rsyncd.passwd
+printf 'backup_user:ChangeMe_2026\n' > /etc/rsyncd.passwd
 chmod 600 /etc/rsyncd.passwd                              # ② 密码本格式+权限
 vi /etc/rsyncd.conf                                       # ③ 模块 + hosts allow 写规范
 #   systemd 单元...
@@ -550,7 +550,7 @@ ss -lntp | grep 873                                       # ⑤ 确认监听
 firewall-cmd --permanent --add-port=873/tcp && firewall-cmd --reload
 
 # 客户端 WSL
-echo '123456' > /etc/rsync.password && chmod 600 /etc/rsync.password   # ⑥ 只有密码+600
+echo 'ChangeMe_2026' > /etc/rsync.password && chmod 600 /etc/rsync.password   # ⑥ 只有密码+600
 # 脚本：TARGET=backup_user@node1::node1_rsync   --delete
 systemctl enable --now real_time_rsync                    # ⑦ 启动+自启
 # 改过脚本 → systemctl restart real_time_rsync
@@ -610,8 +610,8 @@ ls /export/data/node1_share/check.txt             # 应该没了
 
 1. `ss -lntp | grep 873` —— 先看有没有进程在监听；没有就是服务没起，跟端口配置无关。
 2. daemon 语法是 `[用户@]主机::模块`，没有 `@` 时 `backup_user` 被当成主机名去解析 → DNS 失败。
-3. 只有密码（如 `123456`），权限 600。
-4. `用户名:密码`（如 `backup_user:123456`），权限 600。
+3. 只有密码（如 `ChangeMe_2026`），权限 600。
+4. `用户名:密码`（如 `backup_user:ChangeMe_2026`），权限 600。
 5. 看"谁读它"：服务端是 rsyncd 进程读、客户端是 `--password-file` 读；再对比内容格式（服务端带用户名，客户端只有密码）。今天就是 chmod 打在了 node1 上，客户端没改。
 6. 密码本格式不是 `用户:密码`、权限不是 600、`hosts allow` 不匹配来源 IP、`auth users` 写错。
 7. 服务端模块目录的属主和 `uid = xxx` 指定的用户不一致；daemon 降权后没有目录写权限（删除文件要目录写权限）。
@@ -628,9 +628,9 @@ ls /export/data/node1_share/check.txt             # 应该没了
 | 机器 | 文件/服务 | 关键内容 |
 |---|---|---|
 | node1 | `/etc/rsyncd.conf` | `[node1_rsync]`、`path=/export/data/node1_share`、`uid=rsync`、`auth users=backup_user`、`hosts allow=192.168.88.0/24` |
-| node1 | `/etc/rsyncd.passwd` | `backup_user:123456`，600 |
+| node1 | `/etc/rsyncd.passwd` | `backup_user:ChangeMe_2026`，600 |
 | node1 | `/etc/systemd/system/rsyncd.service` | `rsync --daemon --no-detach --config=/etc/rsyncd.conf`，enabled |
 | node1 | `/export/data/node1_share` | 属主 `rsync:rsync` |
 | rocky | `/root/linux/realtime_reync.sh` | `TARGET=backup_user@node1::node1_rsync`，`rsync -avz --delete --password-file=...` |
-| rocky | `/etc/rsyncd.passwd` | `123456`，600（建议改名为 `/etc/rsync.password`） |
+| rocky | `/etc/rsyncd.passwd` | `ChangeMe_2026`，600（建议改名为 `/etc/rsync.password`） |
 | rocky | `/etc/systemd/system/real_time_rsync.service` | `ExecStart=/bin/bash /root/linux/realtime_reync.sh`，enabled |
