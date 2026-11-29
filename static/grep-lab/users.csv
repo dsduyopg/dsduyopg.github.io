@@ -1,0 +1,7 @@
+id,name,email,city,level
+1,Alice,alice@example.com,Shanghai,gold
+2,bob,bob@example.com,Beijing,silver
+3,Carol,carol@example.com,Shenzhen,gold
+4,dave,dave@example.com,Hangzhou,bronze
+5,Eve,eve@example.com,Shanghai,gold
+6,frank,frank@example.com,Chengdu,silver

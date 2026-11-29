@@ -1,0 +1,4 @@
+2026-11-15 21:00:00 INFO  service=api   msg="evening batch start"
+2026-11-15 21:05:31 WARN  service=batch msg="slow task 800ms"
+2026-11-15 21:10:02 ERROR service=batch msg="task failed id=17"
+2026-11-15 21:12:00 INFO  service=api   msg="daily report sent"
